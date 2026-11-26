@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Storyboard</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap">
+<style>
+/* Storyboard sheet: fill BOARD below, then  node scripts/render.mjs --snapshot storyboard.html storyboard.png
+   Each shot's `frame` is a small static HTML sketch of its key frame, drawn on a box of the film's aspect.
+   Use the real logo/screens (<img src="assets/...">) and the brand tokens; it is a sketch, not the build.
+   Put text inside an inner element (as below): in a flex box, bare text next to an accent <span> becomes separate
+   flex items and the spaces between words collapse ("41 daysin a row"). */
+:root{ --bg:#F4F3EF; --card:#FFFFFF; --ink:#151816; --muted:#6B726E; --line:#DEDCD5; --accent:#C8F25A;
+  --f:"Plus Jakarta Sans", system-ui, sans-serif; --m:"JetBrains Mono", ui-monospace, monospace; }
+body{margin:0; background:var(--bg); color:var(--ink); font-family:var(--f); padding:40px 44px 48px}
+h1{font-size:40px; letter-spacing:-.03em; margin:0 0 6px}
+.sub{font:500 14px/1.5 var(--m); color:var(--muted); margin-bottom:22px}
+.facts{display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:10px; margin-bottom:26px}
+.fact{background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px}
+.fact b{display:block; font:700 10px/1 var(--m); letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-bottom:6px}
+.fact span{font-size:14px; font-weight:700}
+.sw{display:inline-block; width:16px; height:16px; border-radius:4px; border:1px solid rgba(0,0,0,.15); vertical-align:-3px; margin-right:3px}
+.part{margin:22px 0 10px; font:700 13px/1 var(--m); letter-spacing:.06em; text-transform:uppercase; color:var(--muted)}
+.grid{display:grid; gap:14px}
+.shot{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px; display:flex; flex-direction:column; gap:8px; min-width:0}
+.head{display:flex; justify-content:space-between; align-items:baseline}
+.num{font:800 22px/1 var(--f); letter-spacing:-.03em}
+.time{font:500 12px/1 var(--m); color:var(--muted)}
+.frame{position:relative; width:100%; border-radius:8px; overflow:hidden; background:#0F1412; color:#F2F3EE}
+.frame>.in{position:absolute; inset:0; transform-origin:0 0}
+.row{font-size:12.5px; line-height:1.4} .row b{font:700 10px/1 var(--m); letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-right:6px}
+.becomes{border-top:1px dashed var(--line); padding-top:7px}
+.check{margin-top:28px; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px 18px}
+.check h2{margin:0 0 10px; font-size:18px}
+.check table{border-collapse:collapse; width:100%; font-size:13px}
+.check td{padding:6px 8px; border-top:1px solid var(--line); vertical-align:top} .check td:first-child{font-weight:700; width:150px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+/* ---------------- FILL THIS ---------------- */
+const BOARD = {
+  title: "Brand · launch teaser",
+  sub: "Storyboard v1 · nothing rendered yet · give notes by shot number",
+  aspect: "9:16",                                   // "9:16" | "3:4" | "4:5" | "1:1" | "16:9"
+  facts: { Length: "15 s (1 part)", Format: "9:16 · 1080×1920", Style: "Kinetic strobe", Engine: "Native HTML/GSAP",
+           Sound: "Synth SFX + bed 128 bpm", Ending: "Comment “FINAL”" },
+  palette: ["#18220F", "#233016", "#B8FF2C", "#E5E6DF"],
+  parts: [
+    { name: "Part 1 · 0-15 s", shots: [
+      { n: 1, t: "0.0-1.0", frame: '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 64px/1.05 Plus Jakarta Sans"><div style="text-align:center;padding:0 40px">Which one is <span style="color:#B8FF2C">final</span></div></div>',
+        text: "Which one is [final_FINAL.psd]", moves: "words blur-rise in, pill slot-scrolls", becomes: "hard cut on the beat to a lime flash", sound: "tick, pop, click" },
+      { n: 2, t: "1.0-2.0", frame: '<div style="position:absolute;inset:0;background:#B8FF2C;color:#0E1408;display:flex;align-items:center;justify-content:center;font:800 120px/1 Plus Jakarta Sans"><div>final?</div></div>',
+        text: "final? / FINAL? / USE_THIS?", moves: "strobe every 0.3 s over a scrolling filename wall", becomes: "the mess collapses into one pill", sound: "3 glitch hits" }
+    ]}
+  ],
+  checklist: [
+    ["Hook", "Does the first second show the subject and something moving?"],
+    ["Transitions", "Does every shot turn into the next (a shape, a flood, a cut on the beat)? Any plain cross-dissolves?"],
+    ["Centre", "Is the thing that matters in the middle of each shot?"],
+    ["Reading", "Can every line be read in the time it stays up?"],
+    ["Story", "Does each shot show the same state the previous one left?"],
+    ["Ending", "Is the ask clear and held long enough (2.5 s+)?"]
+  ]
+};
+/* -------------------------------------------- */
+const AR = { "9:16": [9, 16], "3:4": [3, 4], "4:5": [4, 5], "1:1": [1, 1], "16:9": [16, 9] }[BOARD.aspect];
+const STAGE = { "9:16": [540, 960], "3:4": [540, 720], "4:5": [540, 675], "1:1": [540, 540], "16:9": [960, 540] }[BOARD.aspect];
+const cols = AR[0] / AR[1] < 1 ? 5 : 3;
+const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;");
+let h = `<h1>${esc(BOARD.title)}</h1><div class="sub">${esc(BOARD.sub)}</div><div class="facts">`;
+for (const [k, v] of Object.entries(BOARD.facts)) h += `<div class="fact"><b>${esc(k)}</b><span>${esc(v)}</span></div>`;
+h += `</div><div class="fact" style="margin:-14px 0 20px;display:inline-block"><b>Palette</b>${BOARD.palette.map(c => `<span class="sw" style="background:${c}"></span>`).join("")}</div>`;
+for (const p of BOARD.parts) {
+  h += `<div class="part">${esc(p.name)}</div><div class="grid" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">`;
+  for (const s of p.shots) h += `<div class="shot"><div class="head"><span class="num">${s.n}</span><span class="time">${esc(s.t)} s</span></div>
+    <div class="frame" style="aspect-ratio:${AR[0]}/${AR[1]}"><div class="in" style="width:${STAGE[0]}px;height:${STAGE[1]}px">${s.frame || ""}</div></div>
+    <div class="row"><b>On screen</b>${esc(s.text)}</div><div class="row"><b>Moves</b>${esc(s.moves)}</div>
+    <div class="row"><b>Sound</b>${esc(s.sound)}</div><div class="row becomes"><b>Becomes</b>${esc(s.becomes)}</div></div>`;
+  h += `</div>`;
+}
+h += `<div class="check"><h2>Directing checklist</h2><table>${BOARD.checklist.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join("")}</table></div>`;
+document.getElementById("app").innerHTML = h;
+const fit = () => document.querySelectorAll(".frame").forEach(f => { f.firstElementChild.style.transform = `scale(${f.clientWidth / STAGE[0]})`; });
+fit(); addEventListener("resize", fit); document.fonts.ready.then(fit);
+</script>
+</body>
+</html>

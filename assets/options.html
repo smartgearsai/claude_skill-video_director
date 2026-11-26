@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Options round</title>
+<!--
+  Options round: the user watches and listens to the options for one or more decisions, marks each Keep / Maybe /
+  Drop with a note, and copies the result back into the chat. Fill ROUND below (copy this file into the project first).
+  Each card shows a clip (video), a still (image) or a sound (audio, played over a small animation), at the film's aspect.
+  Files are paths next to this page (e.g. "options/entrance-a.mp4"). Notes are kept in this browser while they work.
+-->
+<style>
+  :root { color-scheme: dark; --ground:#1c1c1e; --panel:#252527; --line:#3a3a3d; --text:#ececec; --muted:#a8a8ad;
+          --keep:#7fd39a; --maybe:#e8c66b; --drop:#e0796f; }
+  * { box-sizing: border-box }
+  body { margin:0; background:var(--ground); color:var(--text); font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif }
+  .wrap { max-width:1180px; margin:0 auto; padding:28px 20px 120px }
+  h1 { font-size:26px; margin:0 0 6px; letter-spacing:-.01em } h2 { font-size:18px; margin:34px 0 4px }
+  .intro, .use { color:var(--muted); max-width:760px; margin:0 0 14px }
+  .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:14px 0 6px; color:var(--muted); font-size:14px }
+  .bar label { display:flex; gap:6px; align-items:center; cursor:pointer }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:16px }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; display:flex; flex-direction:column }
+  .card.keep { border-color:var(--keep) } .card.maybe { border-color:var(--maybe) } .card.drop { opacity:.55 }
+  .media { position:relative; background:#000; display:flex; align-items:center; justify-content:center }
+  .media video, .media img { width:100%; height:100%; object-fit:contain; display:block }
+  .media .snd { width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px }
+  .snd audio { width:90%; height:36px }
+  .pulse { width:44px; height:44px; border-radius:50%; background:var(--text); transform:scale(.6); opacity:.35; transition:transform .12s, opacity .12s }
+  .pulse.on { transform:scale(1); opacity:1 }
+  .safe { position:absolute; inset:0; pointer-events:none; display:none }
+  body.showsafe .safe { display:block }
+  .safe i { position:absolute; background:rgba(255,80,80,.22); border:1px dashed rgba(255,120,120,.8) }
+  .body { padding:12px 14px 14px; display:flex; flex-direction:column; gap:8px; flex:1 }
+  .label { font-weight:600 } .desc { color:var(--muted); font-size:13.5px }
+  .btns { display:flex; gap:6px } .btns button { flex:1; padding:7px 0; border-radius:8px; border:1px solid var(--line);
+    background:transparent; color:var(--text); font:inherit; font-size:13.5px; cursor:pointer }
+  .btns button[aria-pressed=true][data-v=keep] { background:var(--keep); color:#111; border-color:var(--keep) }
+  .btns button[aria-pressed=true][data-v=maybe] { background:var(--maybe); color:#111; border-color:var(--maybe) }
+  .btns button[aria-pressed=true][data-v=drop] { background:var(--drop); color:#111; border-color:var(--drop) }
+  textarea { width:100%; min-height:54px; resize:vertical; border-radius:8px; border:1px solid var(--line); background:#1a1a1c;
+    color:var(--text); padding:8px; font:inherit; font-size:13.5px }
+  .done { position:fixed; left:0; right:0; bottom:0; background:rgba(22,22,24,.96); border-top:1px solid var(--line); padding:12px 20px }
+  .done .in { max-width:1180px; margin:0 auto; display:flex; gap:12px; align-items:center; flex-wrap:wrap }
+  .done textarea { flex:1 1 380px; min-height:40px }
+  .done button { padding:10px 16px; border-radius:10px; border:0; background:var(--text); color:#111; font:inherit; font-weight:600; cursor:pointer }
+  .count { color:var(--muted); font-size:14px } .copied { color:var(--keep); font-size:14px }
+  :focus-visible { outline:2px solid var(--text); outline-offset:2px }
+  @media (max-width:560px) { .wrap { padding:20px 16px 150px } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 id="title"></h1>
+  <p class="intro" id="intro"></p>
+  <div class="bar"><span class="count" id="count"></span>
+    <label><input type="checkbox" id="safe"> show platform safe zones</label></div>
+  <div id="sections"></div>
+</div>
+<div class="done"><div class="in">
+  <textarea id="overall" placeholder="Anything about the whole round (the feel, what's missing, what to push further)"></textarea>
+  <button id="copy">Copy my choices</button><span class="copied" id="copied" hidden>Copied: paste it into the chat</span>
+</div></div>
+
+<script>
+/* ======================= ROUND: fill this in ======================= */
+const ROUND = {
+  title: "Options round 1",
+  intro: "Watch each option (sound on), mark it Keep, Maybe or Drop, add a note if something should change, then copy your choices into the chat.",
+  aspect: "9:16",                 // 9:16, 3:4, 4:5, 1:1, 16:9 (cards can override with aspect)
+  ui: "reels",                    // safe-zone overlay: reels, tiktok, shorts, feed, youtube, none
+  sections: [
+    { id: "concept", name: "Concepts", use: "Three central ideas for the film. Pick the one to build." },
+    { id: "sound",   name: "Sound kits", use: "The same moments with different sound kits. Headphones help." }
+  ],
+  cards: [
+    { id: "c1", section: "concept", label: "One dot becomes everything", desc: "A single dot turns into each step and lands on the logo.", video: "" },
+    { id: "c2", section: "concept", label: "Before / after", desc: "The messy way on the left, the clean way taking over.", video: "" },
+    { id: "s1", section: "sound",   label: "soft", desc: "Rounded pops and taps, air whooshes, a struck-chord ending.", audio: "" },
+    { id: "s2", section: "sound",   label: "punch", desc: "Cut hits, impact with a sub drop, glitch bursts.", audio: "" }
+  ]
+};
+/* ===================================================================== */
+
+// where platform UI covers the frame ({t, l, w, h} in % of the frame), the same zones as references/formats.md.
+// Platform layouts change: check a current example when it matters.
+const VERT = [{ t: 0, l: 0, w: 100, h: 13 }, { t: 74, l: 0, w: 100, h: 26 }, { t: 13, l: 0, w: 5.5, h: 61 },
+              { t: 13, l: 94.5, w: 5.5, h: 61 }, { t: 48, l: 83, w: 11.5, h: 26 }];
+const SAFE = { reels: VERT, tiktok: VERT, shorts: VERT,
+  feed: [{ t: 0, l: 0, w: 100, h: 5 }, { t: 95, l: 0, w: 100, h: 5 }, { t: 5, l: 0, w: 5, h: 90 }, { t: 5, l: 95, w: 5, h: 90 }],
+  youtube: [{ t: 88, l: 0, w: 100, h: 12 }, { t: 0, l: 0, w: 100, h: 5 }, { t: 5, l: 0, w: 5, h: 83 }, { t: 5, l: 95, w: 5, h: 83 }],
+  none: [] };
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const KEY = "options-round:" + ROUND.title;
+let rows = {};
+try { rows = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { rows = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(rows)); } catch (e) {} };
+const ratio = c => c.audio && !c.video && !c.image ? "2 / 1" : String(c.aspect || ROUND.aspect || "9:16").replace(":", " / ");
+
+function safeBoxes(){
+  return (SAFE[ROUND.ui] || []).map(b => `<i style="top:${b.t}%;left:${b.l}%;width:${b.w}%;height:${b.h}%"></i>`).join("");
+}
+function media(c){
+  if (c.video) return `<video src="${esc(c.video)}" muted playsinline loop autoplay preload="metadata"></video>`;
+  if (c.image) return `<img src="${esc(c.image)}" alt="">`;
+  if (c.audio) return `<div class="snd"><div class="pulse" data-p="${esc(c.id)}"></div><audio controls preload="none" src="${esc(c.audio)}" data-a="${esc(c.id)}"></audio></div>`;
+  return `<div class="snd" style="color:#888;font-size:13px">no preview yet</div>`;
+}
+function render(){
+  $("title").textContent = ROUND.title; $("intro").textContent = ROUND.intro; document.title = ROUND.title;
+  $("sections").innerHTML = ROUND.sections.map(s => {
+    const cards = ROUND.cards.filter(c => c.section === s.id);
+    return `<h2>${esc(s.name)}</h2><p class="use">${esc(s.use || "")}</p><div class="grid">` + cards.map(c => {
+      const r = rows[c.id] || {};
+      return `<article class="card ${r.v || ""}" data-id="${esc(c.id)}">
+        <div class="media" style="aspect-ratio:${ratio(c)}">${media(c)}<div class="safe">${c.audio ? "" : safeBoxes()}</div></div>
+        <div class="body"><div class="label">${esc(c.label)}</div><div class="desc">${esc(c.desc || "")}</div>
+          <div class="btns">${["keep", "maybe", "drop"].map(v => `<button data-v="${v}" aria-pressed="${r.v === v}">${v[0].toUpperCase() + v.slice(1)}</button>`).join("")}</div>
+          <textarea placeholder="Note (optional)">${esc(r.note || "")}</textarea></div></article>`;
+    }).join("") + "</div>";
+  }).join("");
+  count();
+}
+function count(){
+  const n = ROUND.cards.length, d = ROUND.cards.filter(c => rows[c.id] && rows[c.id].v).length;
+  $("count").textContent = `${d} of ${n} rated`;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest(".btns button"); if (!b) return;
+  const card = b.closest(".card"), id = card.dataset.id, v = b.dataset.v;
+  rows[id] = Object.assign(rows[id] || {}, { v: rows[id] && rows[id].v === v ? "" : v });
+  card.className = "card " + rows[id].v;
+  card.querySelectorAll(".btns button").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === rows[id].v));
+  save(); count();
+});
+document.addEventListener("input", e => {
+  if (e.target.id === "overall") { rows.__overall = e.target.value; save(); return; }
+  const card = e.target.closest(".card"); if (!card) return;
+  rows[card.dataset.id] = Object.assign(rows[card.dataset.id] || {}, { note: e.target.value }); save();
+});
+document.addEventListener("play", e => {      // sounds play over a pulse so they're heard "on" something
+  const a = e.target.closest && e.target.closest("audio"); if (!a) return;
+  const p = document.querySelector(`.pulse[data-p="${a.dataset.a}"]`); if (!p) return;
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  try {
+    const src = ctx.createMediaElementSource(a), an = ctx.createAnalyser(); an.fftSize = 512; src.connect(an); an.connect(ctx.destination);
+    const buf = new Uint8Array(an.fftSize);
+    const tick = () => { an.getByteTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128)); p.classList.toggle("on", m > 12); if (!a.paused) requestAnimationFrame(tick); else p.classList.remove("on"); };
+    tick();
+  } catch (err) {}
+}, true);
+$("safe").addEventListener("change", e => document.body.classList.toggle("showsafe", e.target.checked));
+$("copy").addEventListener("click", async () => {
+  const lines = [`${ROUND.title}: my choices`];
+  for (const s of ROUND.sections) {
+    lines.push(`\n${s.name}`);
+    for (const c of ROUND.cards.filter(c => c.section === s.id)) {
+      const r = rows[c.id] || {};
+      lines.push(`- ${c.label}: ${r.v ? r.v.toUpperCase() : "not rated"}${r.note ? " · " + r.note.trim() : ""}`);
+    }
+  }
+  if ((rows.__overall || "").trim()) lines.push(`\nOverall: ${rows.__overall.trim()}`);
+  const text = lines.join("\n");
+  try { await navigator.clipboard.writeText(text); $("copied").hidden = false; setTimeout(() => $("copied").hidden = true, 2500); }
+  catch (e) { $("overall").value = text; $("overall").select(); }
+});
+$("overall").value = rows.__overall || "";
+render();
+</script>
+</body>
+</html>

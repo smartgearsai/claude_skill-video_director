@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Film Part 1</title>
+<!-- Fonts: change families/weights here. render.mjs serves the same families offline from @fontsource. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap">
+<style>
+/* =========================================================================
+   VIDEO DIRECTOR TEMPLATE  ·  one seekable film part
+   - The stage is authored at HALF the output size (16:9 = 960x540 -> 1920x1080).
+   - Everything on the stage is driven by ONE paused GSAP timeline (see build()).
+   - No CSS animations or transitions inside the stage: they can't be seeked.
+   ========================================================================= */
+:root{
+  /* ---- BRAND TOKENS: replace with the film's palette ---- */
+  --bg:#0F1412;            /* stage ground */
+  --bg-deep:#090C0B;       /* vignette edge */
+  --surface:#1B2320;       /* cards, pills */
+  --line:#2E3B36;          /* borders */
+  --accent:#C8F25A;        /* the ONE accent */
+  --text:#F2F3EE;          /* main text */
+  --muted:#8A968F;         /* secondary text */
+  --ink:#0B0F0D;           /* text on accent */
+  --f-display:"Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-mono:"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* ---- player chrome (outside the stage) ---- */
+  --page:#070908; --chrome:#101513; --chrome-line:#232C28; --chrome-btn:#161D1A;
+  color-scheme:dark;
+}
+html,body{height:100%}
+body{margin:0; background:var(--page); color:var(--text); font-family:var(--f-display);
+  padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)); padding-block:16px;
+  box-sizing:border-box; overflow-x:hidden; display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:100%}
+.player{display:flex; flex-direction:column; align-items:center; gap:14px; width:100%}
+.stage-box{position:relative; flex:none; border-radius:14px; overflow:hidden; box-shadow:0 0 0 1px var(--chrome-line), 0 30px 80px rgba(0,0,0,.55)}
+.stage{position:absolute; left:0; top:0; transform-origin:0 0; overflow:hidden;
+  background:radial-gradient(80% 110% at 50% 46%, var(--bg) 0%, var(--bg) 38%, var(--bg-deep) 100%);
+  font-family:var(--f-display); color:var(--text); -webkit-font-smoothing:antialiased; user-select:none; -webkit-user-select:none}
+html.render body{padding:0; display:block; min-height:0}
+html.render .controls{display:none}
+html.render .stage-box{border-radius:0; box-shadow:none}
+html.render .stage{transform:none !important}
+html.render.alpha, html.render.alpha body, html.render.alpha .stage-box, html.render.alpha .stage{background:transparent !important}
+
+/* ---- stage building blocks ---- */
+.layer,.scene{position:absolute; inset:0}
+.scene,.hide0{visibility:hidden; opacity:0}       /* hidden until the timeline shows them */
+.scene.first{visibility:visible; opacity:1}       /* the scene on screen at t=0 */
+.center-fill{position:absolute; inset:0; display:flex; align-items:center; justify-content:center}
+.acc{color:var(--accent)}
+.display{font-weight:800; letter-spacing:-.035em; line-height:1.04; text-align:center; color:var(--text); text-wrap:balance}
+.pill{display:inline-flex; align-items:center; gap:12px; box-sizing:border-box; background:var(--surface); border:1px solid var(--line); border-radius:999px;
+  padding:13px 22px; font:500 20px/26px var(--f-mono); color:var(--text); white-space:nowrap}
+.card{position:absolute; box-sizing:border-box; background:var(--surface); border:1px solid var(--line); border-radius:16px; box-shadow:0 24px 60px rgba(0,0,0,.42)}
+.caret{display:inline-block; width:3px; height:.9em; background:var(--accent); vertical-align:-.1em; margin-left:2px; border-radius:1px}
+.err{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; padding:40px; text-align:center; font:500 16px/1.5 var(--f-mono); color:var(--text); background:var(--bg-deep); z-index:50}
+
+/* ---- DEMO SCENES (replace) ---- */
+#d1h{font-size:64px}
+[data-aspect="9:16"] #d1h, [data-aspect="1:1"] #d1h{font-size:50px}   /* stay clear of the side buttons on vertical feeds */
+#d1h .w{display:inline-block}
+#d2card{left:50%; top:50%; width:380px; height:200px; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:6px}
+#d2num{font:800 96px/1 var(--f-display); letter-spacing:-.05em; color:var(--accent); font-variant-numeric:tabular-nums}
+#d2lbl{font:500 16px/1 var(--f-mono); color:var(--muted)}
+#d3lock{position:absolute; left:50%; top:46%; display:flex; align-items:center; gap:16px}
+#d3mark{width:60px; height:60px; border-radius:16px; background:var(--accent)}
+#d3name{font:800 58px/1 var(--f-display); letter-spacing:-.045em}
+#d3cta{position:absolute; left:50%; top:66%; background:var(--accent); color:var(--ink); font:700 22px/1 var(--f-display); padding:16px 30px; border-radius:999px}
+
+/* ---- player controls (outside the stage) ---- */
+.controls{display:flex; flex-direction:column; gap:10px; max-width:100%; box-sizing:border-box; padding:12px 14px 11px; background:var(--chrome); border:1px solid var(--chrome-line); border-radius:14px}
+.row{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+.btn{appearance:none; -webkit-appearance:none; border:1px solid var(--chrome-line); background:var(--chrome-btn); color:var(--text); font:700 13px/1 var(--f-display);
+  padding:9px 13px; border-radius:999px; cursor:pointer; display:inline-flex; align-items:center; gap:7px}
+.btn:hover{border-color:var(--line)}
+.btn:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+.btn svg{width:12px; height:12px; display:block}
+.btn.primary{background:var(--accent); color:var(--ink); border-color:var(--accent); min-width:86px; justify-content:center}
+.btn.icon{width:34px; height:34px; padding:0; justify-content:center; font-size:17px}
+.btn.toggle{padding:9px 11px; font-size:12px}
+.btn.toggle[aria-pressed="false"]{color:var(--muted)}
+.btn.toggle[aria-pressed="false"] .dotc{background:transparent; border-color:var(--muted)}
+.dotc{width:7px; height:7px; border-radius:50%; background:var(--accent); border:1px solid var(--accent); box-sizing:border-box}
+.spacer{flex:1}
+.scrub-wrap{position:relative; padding-top:15px}
+.ticks{position:absolute; left:0; right:0; top:0; height:14px; pointer-events:none}
+.tick{position:absolute; top:0; transform:translateX(-50%); font:500 9px/1 var(--f-mono); color:var(--muted)}
+.tick.on{color:var(--accent)}
+input[type=range]{-webkit-appearance:none; appearance:none; display:block; width:100%; height:22px; background:transparent; margin:0; cursor:pointer; --p:0%}
+input[type=range]::-webkit-slider-runnable-track{height:6px; border-radius:3px; background:linear-gradient(to right, var(--accent) var(--p), var(--chrome-line) var(--p))}
+input[type=range]::-moz-range-track{height:6px; border-radius:3px; background:var(--chrome-line)}
+input[type=range]::-moz-range-progress{height:6px; border-radius:3px; background:var(--accent)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; appearance:none; width:16px; height:16px; margin-top:-5px; border-radius:50%; background:var(--text); border:2px solid var(--ink); box-shadow:0 0 0 2px var(--accent)}
+input[type=range]::-moz-range-thumb{width:13px; height:13px; border-radius:50%; background:var(--text); border:2px solid var(--ink)}
+.meta{display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; font:500 11px/1.3 var(--f-mono); color:var(--muted); font-variant-numeric:tabular-nums}
+.meta b{color:var(--text); font-weight:500}
+@media (max-width:520px){ .keys{display:none} }
+</style>
+</head>
+<body>
+<main class="player">
+  <div class="stage-box" id="stageBox">
+    <div class="stage" id="stage">
+      <!-- Global layers (flash colour fields, scrolling walls...) go first; scenes after. -->
+      <div class="layer hide0" id="flash" style="background:var(--accent)"></div>
+
+      <!-- ===== DEMO SCENE 1 (0-2 s): words land one by one ===== -->
+      <section class="scene first" id="d1">
+        <div class="center-fill"><div class="display" id="d1h"><span class="w">Make</span> <span class="w">it</span> <span class="w acc">move.</span></div></div>
+      </section>
+      <!-- ===== DEMO SCENE 2 (2-4 s): a card pops, a number counts ===== -->
+      <section class="scene" id="d2">
+        <div class="card" id="d2card"><div id="d2num">0</div><div id="d2lbl">frames, all seekable</div></div>
+      </section>
+      <!-- ===== DEMO SCENE 3 (4-6 s): logo lockup types in, CTA pops ===== -->
+      <section class="scene" id="d3">
+        <div id="d3lock"><div id="d3mark"></div><div id="d3name"><span id="d3ty"></span><span class="caret" id="d3caret"></span><span id="d3rest" style="color:transparent">Brand</span></div></div>
+        <div id="d3cta">Follow for part 2</div>
+      </section>
+    </div>
+  </div>
+
+  <div class="controls" id="controls">
+    <div class="row">
+      <button class="btn primary" id="bPlay" type="button"><svg viewBox="0 0 12 12" id="icoPlay" aria-hidden="true"><path d="M2.5 1.2v9.6L10.6 6z" fill="currentColor"/></svg><span id="lPlay">Play</span></button>
+      <button class="btn" id="bRestart" type="button">Restart</button>
+      <button class="btn icon" id="bPrev" type="button" aria-label="Back one frame" title="Back one frame (←)">‹</button>
+      <button class="btn icon" id="bNext" type="button" aria-label="Forward one frame" title="Forward one frame (→)">›</button>
+      <div class="spacer"></div>
+      <button class="btn toggle" id="bLoop" type="button" aria-pressed="false"><span class="dotc"></span>Loop</button>
+      <button class="btn toggle" id="bSound" type="button" aria-pressed="true"><span class="dotc"></span>Sound</button>
+    </div>
+    <div class="scrub-wrap"><div class="ticks" id="ticks"></div><input type="range" id="scrub" min="0" max="1000" step="1" value="0" aria-label="Timeline position in milliseconds"></div>
+    <div class="meta"><span><b id="tNow">00.00</b> / <span id="tDur">0.00</span> s · <span id="fNow">frame 000</span> · <b id="sceneName">01</b></span><span class="keys">Space play · ←/→ 1 frame · Shift 1 s</span></div>
+  </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script>
+(() => {
+"use strict";
+/* =========================================================================
+   FILM SETTINGS  (one page = one part of at most 15 s)
+   ========================================================================= */
+const FILM = {
+  title: "Demo film",
+  part: 1, parts: 1,          // this page is part N of M (a 60 s film = 4 parts)
+  aspect: "16:9",             // "9:16" Reels/TikTok/Shorts | "3:4" feed portrait | "4:5" | "1:1" | "16:9" YouTube
+  duration: 6,                // seconds, max 15 per part
+  fps: 30,
+  loop: false,                // true for Reels/TikTok pieces that loop
+  poster: 5.6,                // the frame shown when the page opens
+  bpm: null,                  // set when there is music, e.g. 128 (8 bars = 15 s)
+  scenes: [[0, "Hook"], [2, "Proof"], [4, "Logo and CTA"]]   // scrubber ticks + labels
+};
+/* ---- BEATS: every time in this part, named once. The timeline, the sound cues and window.film.events
+   (used to place library sounds) all read from here, so re-timing a moment is a one-line change. ---- */
+const B = {
+  hook: 0.00, word2: 0.25, word3: 0.50,          // scene 1: words land
+  cut1: 2.00, cardIn: 2.08, count: 2.30, countEnd: 3.30, settle: 3.40,   // scene 2
+  cut2: 4.00, mark: 4.05, type: 4.35, cta: 4.95  // scene 3
+};
+const SIZES = { "9:16": [540, 960], "3:4": [540, 720], "4:5": [540, 675], "1:1": [540, 540], "16:9": [960, 540] };   // x2 at render: 1080x1920, 1080x1440, 1080x1350, 1080x1080, 1920x1080
+const [W, H] = SIZES[FILM.aspect], CX = W / 2, CY = H / 2, DUR = FILM.duration, FPS = FILM.fps;
+document.documentElement.dataset.aspect = FILM.aspect;   // CSS can size per format: [data-aspect="9:16"] #d1h { ... }
+const beat = n => FILM.bpm ? n * 60 / FILM.bpm : n;   // time of beat n (use to land cuts on the music)
+
+const $ = s => document.querySelector(s), $$ = s => Array.from(document.querySelectorAll(s));
+const stage = $("#stage"), stageBox = $("#stageBox"), controls = $("#controls");
+stage.style.width = W + "px"; stage.style.height = H + "px";
+function mulberry(a){ return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+/* =========================================================================
+   SOUND ENGINE  · synthesised, no files, no licences. Same code renders offline.
+   ========================================================================= */
+const SHAPE = (() => { const n = 1024, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; c[i] = Math.tanh(3 * x); } return c; })();
+function makeNoise(ctx){ const b = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), d = b.getChannelData(0), r = mulberry(99); for (let i = 0; i < d.length; i++) d[i] = r() * 2 - 1; return b; }
+function env(g, t, a, peak, d){ g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+function nsrc(ctx, nz, t, dur, off){ const s = ctx.createBufferSource(); s.buffer = nz; s.loop = true; s.start(t, (off || 0) % 0.9); s.stop(t + dur + 0.05); return s; }
+function filt(ctx, type, f, q){ const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; if (q) b.Q.value = q; return b; }
+function osc(ctx, type, t, dur){ const o = ctx.createOscillator(); o.type = type; o.start(t); o.stop(t + dur); return o; }
+const SND = {
+  tick(ctx, out, nz, t, o){ const f = o.f || 2200, g = o.g || .2;   /* light UI tick, list items, scrub detents */
+    const s = nsrc(ctx, nz, t, .03, o.r); const ga = ctx.createGain(); env(ga, t, .001, g, .025); s.connect(filt(ctx, "bandpass", f, 4)).connect(ga).connect(out);
+    const os = osc(ctx, "sine", t, .05); os.frequency.setValueAtTime(f * .5, t); const go = ctx.createGain(); env(go, t, .001, g * .5, .02); os.connect(go).connect(out); },
+  uiClick(ctx, out, nz, t, o){ const g = (o.g || 1) * .34;           /* mouse/button click with release */
+    const s = nsrc(ctx, nz, t, .02, o.r); const ga = ctx.createGain(); env(ga, t, .0005, g, .012); s.connect(filt(ctx, "highpass", 2500)).connect(ga).connect(out);
+    const os = osc(ctx, "triangle", t, .06); os.frequency.setValueAtTime(1900, t); os.frequency.exponentialRampToValueAtTime(900, t + .03); const go = ctx.createGain(); env(go, t, .001, g * .5, .035); os.connect(go).connect(out);
+    const s2 = nsrc(ctx, nz, t + .045, .02, o.r + .3); const g2 = ctx.createGain(); env(g2, t + .045, .0005, g * .45, .01); s2.connect(filt(ctx, "bandpass", 3800, 2)).connect(g2).connect(out); },
+  key(ctx, out, nz, t, o){ const r = o.r, g = o.g || .3;             /* keystroke; vary with o.r */
+    const s = nsrc(ctx, nz, t, .04, r); const ga = ctx.createGain(); env(ga, t, .001, g, .03); s.connect(filt(ctx, "bandpass", 1600 + r * 1400, 1.8)).connect(ga).connect(out);
+    const os = osc(ctx, "sine", t, .08); os.frequency.setValueAtTime(220 + r * 60, t); os.frequency.exponentialRampToValueAtTime(110, t + .04); const go = ctx.createGain(); env(go, t, .001, g * .7, .045); os.connect(go).connect(out); },
+  pop(ctx, out, nz, t, o){ const f = o.f || 520, g = o.g || .34;     /* something appears */
+    const os = osc(ctx, "sine", t, .16); os.frequency.setValueAtTime(f, t); os.frequency.exponentialRampToValueAtTime(f * 2.2, t + .07); const ga = ctx.createGain(); env(ga, t, .003, g, .11); os.connect(ga).connect(out); },
+  chime(ctx, out, nz, t, o){ const g = o.g || .15;                   /* success, confirmation */
+    [[1046.5, 0, 1], [1568, .07, .7], [2093, .14, .45]].forEach(([f, d, m]) => { const os = osc(ctx, "triangle", t + d, .8); os.frequency.value = f; const ga = ctx.createGain(); env(ga, t + d, .004, g * m, .7); os.connect(ga).connect(out); }); },
+  whoosh(ctx, out, nz, t, o){ const dur = o.dur || .45, g = o.g || .3; /* movement; rise:true builds into an event */
+    const s = nsrc(ctx, nz, t, dur, o.r); const bp = filt(ctx, "bandpass", o.from || 400, .9); bp.frequency.setValueAtTime(o.from || 400, t); bp.frequency.exponentialRampToValueAtTime(o.to || 3000, t + dur);
+    const ga = ctx.createGain(), pk = o.rise ? dur * .92 : dur * .35; ga.gain.setValueAtTime(.0001, t); ga.gain.exponentialRampToValueAtTime(g, t + pk); ga.gain.exponentialRampToValueAtTime(.0001, t + dur); s.connect(bp).connect(ga).connect(out); },
+  thump(ctx, out, nz, t, o){ const g = o.g || .6;                    /* soft impact, a cut */
+    const os = osc(ctx, "sine", t, .32); os.frequency.setValueAtTime(o.f || 170, t); os.frequency.exponentialRampToValueAtTime(48, t + .16); const ga = ctx.createGain(); env(ga, t, .002, g, .26); os.connect(ga).connect(out); },
+  bassDrop(ctx, out, nz, t, o){ const g = o.g || .85;                /* the big moment; use 1-2 per part */
+    const os = osc(ctx, "sine", t, 1.6); os.frequency.setValueAtTime(110, t); os.frequency.exponentialRampToValueAtTime(34, t + 1); const ga = ctx.createGain(); ga.gain.setValueAtTime(.0001, t); ga.gain.exponentialRampToValueAtTime(g, t + .01); ga.gain.exponentialRampToValueAtTime(.0001, t + 1.5); os.connect(ga).connect(out);
+    const o2 = osc(ctx, "sine", t, .9); o2.frequency.setValueAtTime(110, t); o2.frequency.exponentialRampToValueAtTime(34, t + 1); const ws = ctx.createWaveShaper(); ws.curve = SHAPE; const g2 = ctx.createGain(); g2.gain.setValueAtTime(.0001, t); g2.gain.exponentialRampToValueAtTime(g * .35, t + .01); g2.gain.exponentialRampToValueAtTime(.0001, t + .8); o2.connect(ws).connect(filt(ctx, "lowpass", 900)).connect(g2).connect(out);
+    const s = nsrc(ctx, nz, t, .06, .3); const g3 = ctx.createGain(); env(g3, t, .001, g * .5, .05); s.connect(filt(ctx, "lowpass", 1800)).connect(g3).connect(out); },
+  glitch(ctx, out, nz, t, o){ const dur = o.dur || .16, g = o.g || .2, rnd = mulberry(o.seed || 7), n = Math.max(4, Math.round(dur / .016));   /* digital stutter */
+    const os = osc(ctx, "square", t, dur + .02); const ga = ctx.createGain(); ga.gain.setValueAtTime(0, t);
+    for (let i = 0; i < n; i++) { const tt = t + i * dur / n; os.frequency.setValueAtTime(120 + rnd() * 2200, tt); ga.gain.setValueAtTime(rnd() < .7 ? g * (.4 + rnd() * .6) : 0, tt); }
+    ga.gain.setValueAtTime(0, t + dur); os.connect(filt(ctx, "highpass", 180)).connect(ga).connect(out);
+    const s = nsrc(ctx, nz, t, dur, rnd()); const g2 = ctx.createGain(); g2.gain.setValueAtTime(0, t);
+    for (let i = 0; i < n; i++) g2.gain.setValueAtTime(rnd() < .5 ? g * .8 : 0, t + i * dur / n);
+    g2.gain.setValueAtTime(0, t + dur); s.connect(filt(ctx, "bandpass", 2500, .7)).connect(g2).connect(out); },
+  glitchHit(ctx, out, nz, t, o){ const k = o.g || .8;   /* hard cut / strobe; o.g scales the whole hit (1 = full) */
+    SND.thump(ctx, out, nz, t, { g: .55 * k, f: 160 }); SND.glitch(ctx, out, nz, t, { dur: .12, g: .16 * k, seed: o.seed });
+    const s = nsrc(ctx, nz, t, .05, o.r); const g = ctx.createGain(); env(g, t, .001, .3 * k, .04); s.connect(filt(ctx, "highpass", 1500)).connect(g).connect(out); },
+  strike(ctx, out, nz, t, o){ SND.whoosh(ctx, out, nz, t, { dur: .17, from: 1500, to: 6000, g: .45, r: o.r }); },   /* pen strike-through */
+  blip(ctx, out, nz, t, o){ const os = osc(ctx, "square", t, .04); os.frequency.value = o.f || 1200; const ga = ctx.createGain(); env(ga, t, .001, o.g || .07, .028); os.connect(filt(ctx, "lowpass", 3500)).connect(ga).connect(out); },   /* data, pixels */
+  riser(ctx, out, nz, t, o){ SND.whoosh(ctx, out, nz, t, { dur: o.dur || 1.2, from: 200, to: 5000, g: o.g || .22, rise: true, r: o.r }); }   /* tension into a reveal (ends at t + dur) */
+};
+
+/* ---- CUE LIST: [time s, role, options]. Give a sound only to the events that carry meaning (the reveal, the logo,
+   a key UI action, a section change); let the music carry the rest. Time = the visual event's frame: the sound pass
+   (scripts/sound/sfx.py) knows where each role sits against it (taps lead, pop-ins land just after, risers END on it).
+   Roles: tick click tap key typing pop land knock ding chime count error whoosh swell swish zip riser hit impact sub
+   stamp shutter sting glitch shimmer drop note chip, and "stop" (the music dips for dur s: a stop-down before a reveal).
+   Options: dur, step (rising rungs for counts and dings), pitch, db, x (0..1 where it happens on screen), src.
+   The page plays a rough preview of these; the final sound is made from the same list (window.film.cues). ---- */
+const SFX = [
+  [B.hook, "tick", { x: .35 }], [B.word2, "tick", { x: .5 }], [B.word3, "pop", { x: .65 }],
+  [B.cut1, "hit"], [B.cardIn, "land"], [B.settle, "chime"],
+  [B.cut2, "whoosh", { dur: .35 }], [B.mark - .25, "stop", { dur: .22 }], [B.mark, "impact"],
+  [B.cta, "pop"]
+];
+for (let k = 0; k < 12; k++) SFX.push([B.count + k * .085, "count", { step: k }]);
+SFX.push([B.type, "typing", { dur: .35, keys: 5 }]);
+SFX.sort((a, b) => a[0] - b[0]);
+
+/* rough in-browser preview of each role (the final sound pass replaces it) */
+const PREVIEW = { tick: ["tick", {}], click: ["uiClick", {}], tap: ["thump", { g: .3, f: 150 }], key: ["key", {}], pop: ["pop", {}],
+  land: ["thump", { g: .45, f: 120 }], knock: ["pop", { f: 420 }], ding: ["chime", {}], chime: ["chime", {}], count: ["blip", {}],
+  error: ["blip", { f: 300 }], whoosh: ["whoosh", {}], swell: ["whoosh", { dur: .8, g: .35 }], swish: ["whoosh", { dur: .3, from: 2500, to: 5000 }],
+  zip: ["whoosh", { dur: .22, from: 300, to: 6000 }], riser: ["riser", {}], hit: ["thump", {}], impact: ["bassDrop", {}], sub: ["bassDrop", { g: .6 }],
+  stamp: ["thump", { g: .7 }], shutter: ["uiClick", {}], sting: ["chime", { g: .25 }], glitch: ["glitch", {}], shimmer: ["chime", { g: .08 }],
+  drop: ["pop", { f: 900 }], note: ["pop", { f: 520 }], chip: ["blip", {}] };
+const ENDS_ON = { riser: 1.2, zip: .22, glitch: .16 };
+function previewCues(){
+  const out = [], r = mulberry(4242);
+  for (const [t, role, o0] of SFX) {
+    const o = o0 || {}, p = PREVIEW[role]; if (!p) continue;
+    const opts = Object.assign({ r: r(), seed: out.length + 1 }, p[1], o.dur ? { dur: o.dur } : {}, o.step != null ? { f: 700 + o.step * 60 } : {});
+    if (role === "typing") { const n = o.keys || Math.max(1, Math.round((o.dur || .5) / .08)); for (let k = 0; k < n; k++) out.push([t + k * (o.dur || .5) / n, "key", { r: r(), g: .24 }]); continue; }
+    const start = ENDS_ON[role] != null ? t - (o.dur || ENDS_ON[role]) : t;
+    out.push([Math.max(0, start), p[0], opts]);
+  }
+  return out;
+}
+const PREV = previewCues();
+const CUES = SFX.map(([t, role, o]) => Object.assign({ at: +t.toFixed(4), role }, o || {}));
+
+function chain(ctx){ const m = ctx.createGain(); const c = ctx.createDynamicsCompressor(); c.threshold.value = -12; c.knee.value = 6; c.ratio.value = 4; c.attack.value = .002; c.release.value = .12; const o = ctx.createGain(); o.gain.value = .9; m.connect(c).connect(o).connect(ctx.destination); return m; }
+const A = { ctx: null, master: null, bus: null, noise: null, muted: false, ref: 0 };
+function ensureAudio(){
+  if (A.ctx) return true;
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
+  try { A.ctx = new AC({ latencyHint: "interactive" }); } catch (e) { return false; }
+  A.master = chain(A.ctx); A.master.gain.value = A.muted ? 0 : 1; A.noise = makeNoise(A.ctx); return true;
+}
+function scheduleLoop(L, fromT){
+  const base = A.ref + L * DUR, now = A.ctx.currentTime;
+  for (const e of PREV) { if (e[0] < fromT) continue; const when = base + e[0]; if (when < now) continue; try { SND[e[1]](A.ctx, A.bus, A.noise, when, e[2]); } catch (err) {} }
+}
+async function renderAudio(sr){    /* the exact same sound track, rendered offline for the MP4 */
+  sr = sr || 48000; const oc = new OfflineAudioContext(2, Math.round(sr * DUR), sr), m = chain(oc), nz = makeNoise(oc);
+  for (const e of PREV) SND[e[1]](oc, m, nz, e[0], e[2]);
+  return oc.startRendering();
+}
+
+/* =========================================================================
+   TEXT THAT CHANGES BY THE FRAME  (typing, counters, tooltips) — a pure function of t
+   t arrives snapped to whole frames, so motion-blur sub-frames never stack two values into a ghost.
+   ========================================================================= */
+const S = {};
+const txt = (el, k, v) => { if (S[k] !== v) { S[k] = v; el.textContent = v; } };
+const op = (el, k, v) => { if (S[k] !== v) { S[k] = v; el.style.opacity = v; } };
+const clamp01 = x => Math.max(0, Math.min(1, x));
+function syncText(t){
+  const blink = Math.floor(t / .27) % 2 === 0;
+  // demo counter 0 -> 1080 between 2.3 and 3.3 s (ease out)
+  const p = 1 - Math.pow(1 - clamp01((t - B.count) / (B.countEnd - B.count)), 3);
+  txt($("#d2num"), "num", String(Math.round(p * 1080)));
+  // demo typing: "Brand", one letter every 70 ms from 4.35 s; reserve width with a transparent rest
+  const n = t < B.type ? 0 : Math.min(5, Math.floor((t - B.type) / .07) + 1);
+  txt($("#d3ty"), "ty", "Brand".slice(0, n)); txt($("#d3rest"), "rest", "Brand".slice(n));
+  op($("#d3caret"), "car", (t >= B.type - .15 && t < B.cta + .35 && (n < 5 || blink)) ? 1 : 0);
+}
+
+/* =========================================================================
+   THE TIMELINE  · rules that keep every frame seekable (see references/engine-native.md)
+   - inn(el, from, to, at): first appearance. Sets the from-state now AND tweens at `at`.
+     The from-state is what shows before `at`, so it should be invisible (opacity 0 / scale 0).
+   - T.to(...) for later changes of the same property; never overlap two tweens on one property.
+   - on/off(el, at): hard cuts (autoAlpha sets). Scenes start hidden (.scene) except .first.
+   - Text that changes per frame goes in syncText(t), not in callbacks.
+   ========================================================================= */
+let tl = null, cur = 0;
+function build(){
+  const T = gsap.timeline({ paused: true, defaults: { immediateRender: false } });
+  const inn = (el, from, to, at) => { gsap.set(el, Object.assign({}, from)); T.fromTo(el, Object.assign({}, from), to, at); };
+  const on = (el, at) => T.set(el, { autoAlpha: 1 }, at), off = (el, at) => T.set(el, { autoAlpha: 0 }, at);
+  const centre = el => gsap.set(el, { xPercent: -50, yPercent: -50 });
+
+  /* ---- DEMO (replace everything between here and the end marker) ---- */
+  ["#d2card", "#d3lock", "#d3cta"].forEach(centre);
+  const w = $$("#d1 .w");
+  const blurIn = { opacity: 0, y: 24, filter: "blur(10px)" }, sharp = { opacity: 1, y: 0, filter: "blur(0px)", duration: .32, ease: "power3.out" };
+  [B.hook, B.word2, B.word3].forEach((at, i) => inn(w[i], blurIn, sharp, at));
+  off("#d1", B.cut1);
+  on("#flash", B.cut1); off("#flash", B.cut1 + .067);           // two-frame accent flash on the cut
+  on("#d2", B.cut1); off("#d2", B.cut2);
+  inn("#d2card", { opacity: 0, scale: .85, y: 20 }, { opacity: 1, scale: 1, y: 0, duration: .45, ease: "expo.out" }, B.cardIn);
+  T.to("#d2card", { scale: 1.04, duration: .16, ease: "power2.out" }, B.settle);
+  T.to("#d2card", { scale: 1, duration: .3, ease: "power2.inOut" }, B.settle + .16);
+  on("#d3", B.cut2);
+  inn("#d3mark", { scale: 0, rotation: -90 }, { scale: 1, rotation: 0, duration: .55, ease: "expo.out" }, B.mark);
+  inn("#d3cta", { opacity: 0, y: 16, scale: .9 }, { opacity: 1, y: 0, scale: 1, duration: .45, ease: "power3.out" }, B.cta);
+  /* ---- end of demo ---- */
+
+  T.set({}, {}, DUR);   // the timeline is exactly DUR long
+  return T;
+}
+
+/* =========================================================================
+   PLAYER  (no need to edit)
+   ========================================================================= */
+const scrub = $("#scrub"), tNow = $("#tNow"), fNow = $("#fNow"), sceneName = $("#sceneName");
+const bPlay = $("#bPlay"), lPlay = $("#lPlay"), icoPlay = $("#icoPlay"), bLoop = $("#bLoop"), bSound = $("#bSound");
+scrub.max = Math.round(DUR * 1000); $("#tDur").textContent = DUR.toFixed(2);
+document.title = FILM.title + (FILM.parts > 1 ? " · part " + FILM.part + " of " + FILM.parts : "");
+const ticks = $("#ticks");
+FILM.scenes.forEach(([t], i) => { const d = document.createElement("span"); d.className = "tick"; d.textContent = i + 1; d.style.left = "calc(8px + (100% - 16px) * " + (t / DUR) + ")"; ticks.appendChild(d); });
+const tickEls = $$(".tick");
+let playing = false, loop = FILM.loop, startT = 0, startPerf = 0, sched = 0, dragging = false, resumeAfter = false, lastScene = -1, rendering = false;
+bLoop.setAttribute("aria-pressed", loop);
+
+function ui(){
+  if (rendering) return;
+  scrub.value = Math.round(cur * 1000); scrub.style.setProperty("--p", (cur / DUR * 100) + "%");
+  tNow.textContent = cur.toFixed(2).padStart(5, "0"); fNow.textContent = "frame " + String(Math.min(Math.floor(cur * FPS + 1e-6), Math.round(DUR * FPS))).padStart(3, "0");
+  let si = 0; FILM.scenes.forEach(([t], i) => { if (cur >= t) si = i; });
+  if (si !== lastScene) { lastScene = si; sceneName.textContent = String(si + 1).padStart(2, "0") + " · " + FILM.scenes[si][1]; tickEls.forEach((e, i) => e.classList.toggle("on", i === si)); }
+}
+function render(t){ cur = Math.max(0, Math.min(DUR, t)); if (tl) tl.time(cur, true); syncText(Math.floor(cur * FPS + 1e-6) / FPS); ui(); }
+function setPlayUI(){ lPlay.textContent = playing ? "Pause" : "Play"; icoPlay.innerHTML = playing ? '<path d="M2.5 1.5h2.6v9H2.5zM6.9 1.5h2.6v9H6.9z" fill="currentColor"/>' : '<path d="M2.5 1.2v9.6L10.6 6z" fill="currentColor"/>'; bPlay.setAttribute("aria-label", playing ? "Pause" : "Play"); }
+async function play(){
+  if (playing || !tl) return;
+  if (cur >= DUR - 0.3) render(0);
+  playing = true; setPlayUI();
+  let lat = 0;
+  if (!A.muted && ensureAudio()) {
+    if (A.ctx.state !== "running") { try { await Promise.race([A.ctx.resume(), new Promise(r => setTimeout(r, 400))]); } catch (e) {} }
+    if (!playing) return;
+    lat = Math.min(.2, A.ctx.outputLatency || A.ctx.baseLatency || 0);
+    A.bus = A.ctx.createGain(); A.bus.connect(A.master);
+    A.ref = A.ctx.currentTime + .05 - cur; scheduleLoop(0, cur);
+  }
+  startT = cur; startPerf = performance.now() / 1000 + .05 + lat; sched = 0;
+  requestAnimationFrame(frame);
+}
+function pause(){
+  if (!playing) return; playing = false; setPlayUI();
+  if (A.bus) { try { A.bus.gain.setValueAtTime(0, A.ctx.currentTime); A.bus.disconnect(); } catch (e) {} A.bus = null; }
+}
+function frame(){
+  if (!playing) return;
+  const total = startT + Math.max(0, performance.now() / 1000 - startPerf);
+  if (loop) {
+    const L = Math.floor(total / DUR), t = total - L * DUR;
+    if (A.bus && t > DUR - .6 && sched < L + 1) { sched = L + 1; scheduleLoop(L + 1, 0); }
+    render(t);
+  } else {
+    if (total >= DUR) { render(DUR); pause(); return; }
+    render(total);
+  }
+  requestAnimationFrame(frame);
+}
+function step(dt){ pause(); render(Math.round((cur + dt) * FPS) / FPS); }
+bPlay.addEventListener("click", () => { playing ? pause() : play(); });
+$("#bRestart").addEventListener("click", () => { pause(); render(0); play(); });
+$("#bPrev").addEventListener("click", () => step(-1 / FPS));
+$("#bNext").addEventListener("click", () => step(1 / FPS));
+bLoop.addEventListener("click", () => { loop = !loop; bLoop.setAttribute("aria-pressed", loop); if (playing) { pause(); play(); } });
+bSound.addEventListener("click", () => {
+  A.muted = !A.muted; bSound.setAttribute("aria-pressed", !A.muted);
+  if (A.master) A.master.gain.setTargetAtTime(A.muted ? 0 : 1, A.ctx.currentTime, .015);
+  if (!A.muted && playing && !A.bus) { pause(); play(); }
+});
+scrub.addEventListener("pointerdown", () => { dragging = true; resumeAfter = resumeAfter || playing; pause(); });
+scrub.addEventListener("input", () => { if (playing) { resumeAfter = true; pause(); } render(scrub.value / 1000); });
+window.addEventListener("pointerup", () => { if (dragging) { dragging = false; if (resumeAfter) { resumeAfter = false; play(); } } });
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "BUTTON" && (e.key === " " || e.key === "Enter")) return;
+  if (e.key === " " || e.key === "k") { e.preventDefault(); playing ? pause() : play(); }
+  else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); step((e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 1 : 1 / FPS)); }
+  else if (e.key === "Home") { e.preventDefault(); pause(); render(0); }
+});
+function fit(){
+  if (rendering) return;
+  const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+  for (let pass = 0; pass < 2; pass++) {
+    const ch = controls.offsetHeight || 120;
+    const s = Math.max(.3, Math.min((vw - 32) / W, (vh - ch - 14 - 34) / H, 1.6));
+    stageBox.style.width = (W * s) + "px"; stageBox.style.height = (H * s) + "px";
+    stage.style.transform = "scale(" + s + ")";
+    controls.style.width = Math.min(vw - 32, Math.max(W * s, 480)) + "px";
+  }
+}
+window.addEventListener("resize", fit);
+fit();
+function fail(msg){ const d = document.createElement("div"); d.className = "err"; d.textContent = msg; stage.appendChild(d); }
+const fams = Array.from(new Set([css("--f-display"), css("--f-mono")].map(s => s.split(",")[0].trim())));
+const fontsReady = Promise.race([
+  Promise.all(fams.flatMap(f => ["500", "700", "800"].map(wt => document.fonts.load(wt + " 32px " + f)))).then(() => document.fonts.ready),
+  new Promise(r => setTimeout(r, 4000))
+]).catch(() => {});
+fontsReady.then(() => {
+  if (!window.gsap) { fail("GSAP didn't load from cdnjs.cloudflare.com, so the animation can't run. Check the connection and reload."); return; }
+  try { tl = build(); } catch (e) { fail("Timeline error: " + e.message); throw e; }
+  render(DUR); render(0); render(FILM.poster);    // a full forward pass first, so every tween records its start
+  fit();
+  window.film = { seek: render, play, pause, renderAudio, duration: DUR, fps: FPS, width: W, height: H, meta: FILM, events: B, cues: CUES, ready: true,
+    get time(){ return cur; },
+    renderMode(o){ rendering = true; pause(); document.documentElement.classList.add("render"); if (o && o.alpha) document.documentElement.classList.add("alpha"); stage.style.transform = "none"; stageBox.style.width = W + "px"; stageBox.style.height = H + "px"; } };
+});
+})();
+</script>
+</body>
+</html>
